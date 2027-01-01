@@ -124,6 +124,8 @@ def register_webhook():
     """On Render, RENDER_EXTERNAL_URL is set automatically; self-register so
     nobody has to handle the token/secret again after deploy."""
     base = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+    if not base and os.environ.get("RAILWAY_PUBLIC_DOMAIN"):
+        base = "https://" + os.environ["RAILWAY_PUBLIC_DOMAIN"].strip().rstrip("/")
     if not (BOT_TOKEN and WEBHOOK_SECRET and base.startswith("https://")):
         return
     data = json.dumps({
