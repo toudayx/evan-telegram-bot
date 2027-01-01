@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: evan-telegram-bot
+    runtime: python
+    plan: free
+    buildCommand: "true"
+    startCommand: python app.py
+    healthCheckPath: /health
+    autoDeployTrigger: off
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: PYTHON_VERSION
+        value: "3.12"
