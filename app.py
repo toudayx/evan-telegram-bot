@@ -24,6 +24,42 @@ WELCOME_TEXT = os.environ.get(
     "WELCOME_TEXT",
     "你好，我是 Evan 的助手。有事请留言，Evan 看到会回复你。",
 )
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
+HISTORY = {}  # chat_id -> [(role, text), ...], memory only; lost on restart
+
+
+def gemini_reply(chat_id, text):
+    """Smart reply via Gemini free tier; None on any failure (caller falls back)."""
+    if not GEMINI_API_KEY:
+        return None
+    history = HISTORY.get(chat_id, [])
+    contents = [
+        {"role": role, "parts": [{"text": t}]} for role, t in history
+    ] + [{"role": "user", "parts": [{"text": text}]}]
+    body = json.dumps({
+        "system_instruction": {"parts": [{"text": (
+            "你是 Evan 的助手，在 Telegram 里替他回复。中文，简短直接，像朋友聊天。"
+            "不知道的事就说不知道，不要编。涉及删除、付款、对外发送等大事，"
+            "不要答应执行，让对方等 Evan 本人确认。"
+        )}]},
+        "contents": contents,
+    }).encode()
+    req = urllib.request.Request(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent",
+        data=body,
+        headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            data = json.load(resp)
+        reply = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+    except Exception:
+        return None
+    if not reply:
+        return None
+    HISTORY[chat_id] = (history + [("user", text), ("model", reply)])[-12:]
+    return reply[:3500]
 
 
 def send_message(chat_id, text):
@@ -80,7 +116,7 @@ class Handler(BaseHTTPRequestHandler):
             if text.startswith("/start"):
                 send_message(chat_id, WELCOME_TEXT)
             elif text:
-                send_message(chat_id, REPLY_TEXT)
+                send_message(chat_id, gemini_reply(chat_id, text) or REPLY_TEXT)
         self._json(200, {"ok": True})
 
 
